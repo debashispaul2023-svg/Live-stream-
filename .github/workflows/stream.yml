@@ -25,11 +25,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run stream.yml --repo "$GITHUB_REPOSITORY"
 
-      - name: Install ffmpeg, fonts, Pillow
+      - name: Install ffmpeg, fonts, Pillow, numpy
         run: |
           sudo apt-get update -y
           sudo apt-get install -y ffmpeg fonts-dejavu-core
-          pip install pillow
+          pip install pillow numpy
 
       - name: Stream
         env:

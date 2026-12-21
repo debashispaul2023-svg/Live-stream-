@@ -3,8 +3,10 @@ name: Countdown Live Stream
 on:
   workflow_dispatch:
   schedule:
+    # Backup restart in case the chain ever breaks (e.g. after a long outage)
     - cron: "17 */6 * * *"
 
+# Only one stream at a time. A newly queued run waits for the current one to finish.
 concurrency:
   group: countdown-stream
   cancel-in-progress: false
@@ -15,15 +17,12 @@ permissions:
 
 jobs:
   stream:
+    # Kill switch: set repository variable STREAM_ENABLED = false to stop everything.
+    if: ${{ vars.STREAM_ENABLED != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
-
-      - name: Queue next run
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh workflow run stream.yml --repo "$GITHUB_REPOSITORY"
 
       - name: Install ffmpeg, fonts, Pillow, numpy
         run: |
@@ -34,5 +33,24 @@ jobs:
       - name: Stream
         env:
           YOUTUBE_STREAM_KEY: ${{ secrets.YOUTUBE_STREAM_KEY }}
-          RUN_SECONDS: "21000"
-        run: python countdown.py
+          RUN_SECONDS: "20700"
+        run: |
+          echo "STREAM_STARTED=$(date +%s)" >> "$GITHUB_ENV"
+          python countdown.py
+
+      # Chain the next run ONLY if this one really streamed for a while.
+      # If it failed right away (wrong key, missing file...), stop instead of looping forever.
+      # Not run when you press "Cancel workflow", so Cancel really stops the stream.
+      - name: Queue next run
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STREAM_ENABLED: ${{ vars.STREAM_ENABLED }}
+        run: |
+          elapsed=$(( $(date +%s) - ${STREAM_STARTED:-$(date +%s)} ))
+          if [ "$elapsed" -ge 1800 ] && [ "$STREAM_ENABLED" != "false" ]; then
+            echo "Streamed for ${elapsed}s, queueing the next run"
+            gh workflow run stream.yml --repo "$GITHUB_REPOSITORY"
+          else
+            echo "Not queueing: ran only ${elapsed}s, or STREAM_ENABLED=false"
+          fi

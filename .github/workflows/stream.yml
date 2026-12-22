@@ -30,31 +30,13 @@ jobs:
           sudo apt-get install -y ffmpeg fonts-dejavu-core
           pip install pillow numpy
 
-      - name: Stream (+ AI chat auto-reply bot)
+      - name: Stream
         env:
           YOUTUBE_STREAM_KEY: ${{ secrets.YOUTUBE_STREAM_KEY }}
           RUN_SECONDS: "20700"
-          # chat bot (optional: it only starts when these secrets exist)
-          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
-          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
-          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
           echo "STREAM_STARTED=$(date +%s)" >> "$GITHUB_ENV"
-          BOT_PID=""
-          if [ -n "$YT_REFRESH_TOKEN" ] && [ -n "$YT_CLIENT_ID" ] && [ -n "$YT_CLIENT_SECRET" ] && { [ -n "$GEMINI_API_KEY" ] || [ -n "$ANTHROPIC_API_KEY" ]; }; then
-            python chat_bot.py > bot.log 2>&1 &
-            BOT_PID=$!
-            echo "AI chat bot started"
-          else
-            echo "AI chat bot not started (secrets not set)"
-          fi
-          python countdown.py && rc=0 || rc=$?
-          if [ -n "$BOT_PID" ]; then kill "$BOT_PID" 2>/dev/null || true; fi
-          echo "---- chat bot log (last lines) ----"
-          tail -n 40 bot.log 2>/dev/null || true
-          exit $rc
+          python countdown.py
 
       # Chain the next run ONLY if this one really streamed for a while.
       # If it failed right away (wrong key, missing file...), stop instead of looping forever.
